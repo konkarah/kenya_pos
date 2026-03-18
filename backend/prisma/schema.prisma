@@ -1,0 +1,148 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// Note: SQLite doesn't support native enums, so we use String.
+// Prisma will still type-check these in your code if you use the generated types carefully,
+// but effectively they are stored as strings in the DB.
+
+model User {
+  id        String   @id @default(uuid())
+  username  String   @unique
+  password  String
+  role      String   @default("EMPLOYEE") // Was Enum: ADMIN | EMPLOYEE
+  locationId String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  
+  createdProducts   Product[]   @relation("ProductCreator")
+  sales             Sale[]
+  expenses          Expense[]
+  transfersSent     StockTransfer[] @relation("TransferSender")
+}
+
+model Location {
+  id        String   @id @default(uuid())
+  name      String   @unique  // <-- Add @unique here
+  address   String?
+  phone     String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  
+  productVariants ProductVariant[]
+  sales           Sale[]
+  expenses        Expense[]
+  transfersFrom   StockTransfer[] @relation("TransferFrom")
+  transfersTo     StockTransfer[] @relation("TransferTo")
+}
+
+model Category {
+  id          String    @id @default(uuid())
+  name        String    @unique // <-- Add @unique here
+  description String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  
+  products Product[]
+}
+
+model Product {
+  id          String   @id @default(uuid())
+  name        String
+  sku         String   @unique
+  buyPrice    Float
+  sellPrice   Float
+  categoryId  String
+  createdById String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  
+  category  Category  @relation(fields: [categoryId], references: [id])
+  creator   User      @relation("ProductCreator", fields: [createdById], references: [id])
+  variants  ProductVariant[]
+}
+
+model ProductVariant {
+  id          String   @id @default(uuid())
+  productId   String
+  locationId  String
+  variantName String?
+  variantValue String?
+  stockQuantity Int    @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  
+  product     Product        @relation(fields: [productId], references: [id])
+  location    Location       @relation(fields: [locationId], references: [id])
+  saleItems   SaleItem[]
+  transfers   StockTransfer[]
+  
+  @@unique([productId, locationId, variantName, variantValue])
+}
+
+model Sale {
+  id            String        @id @default(uuid())
+  receiptNumber String        @unique
+  locationId    String
+  userId        String
+  customerName  String?
+  customerPhone String? 
+  totalAmount   Float
+  paymentMethod String        // Was Enum: CASH | CARD
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+  
+  location Location @relation(fields: [locationId], references: [id])
+  user     User     @relation(fields: [userId], references: [id])
+  items    SaleItem[]
+}
+
+model SaleItem {
+  id                String  @id @default(uuid())
+  saleId            String
+  productVariantId  String
+  quantity          Int
+  unitPrice         Float
+  subtotal          Float
+  
+  sale          Sale          @relation(fields: [saleId], references: [id])
+  productVariant ProductVariant @relation(fields: [productVariantId], references: [id])
+}
+
+model Expense {
+  id          String          @id @default(uuid())
+  locationId  String
+  userId      String
+  category    String          // Was Enum: RENT_UTILITIES | SALARIES | etc.
+  amount      Float
+  description String?
+  date        DateTime
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+  
+  location Location @relation(fields: [locationId], references: [id])
+  user     User     @relation(fields: [userId], references: [id])
+}
+
+model StockTransfer {
+  id              String        @id @default(uuid())
+  fromLocationId  String
+  toLocationId    String
+  productVariantId String
+  quantity        Int
+  transferredById String
+  status          String        @default("PENDING") // Was Enum: PENDING | COMPLETED | CANCELLED
+  transferredAt   DateTime       @default(now())
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+  
+  fromLocation   Location        @relation("TransferFrom", fields: [fromLocationId], references: [id])
+  toLocation     Location        @relation("TransferTo", fields: [toLocationId], references: [id])
+  productVariant ProductVariant  @relation(fields: [productVariantId], references: [id])
+  transferredBy  User            @relation("TransferSender", fields: [transferredById], references: [id])
+}
